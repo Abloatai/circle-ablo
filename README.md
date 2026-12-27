@@ -70,12 +70,18 @@ pnpm db:migrate
 ### 4. Connect Ablo
 
 ```bash
-npx ablo login
-npx ablo dev --branch $(git branch --show-current)   # writes ABLO_API_KEY into .env.local
-npx ablo connect                                     # registers the database
-npx ablo push                                        # uploads ablo/schema.ts
-npx ablo doctor                                      # everything green?
+npx ablo-sync login
+npx ablo-sync dev --branch $(git branch --show-current)   # writes ABLO_API_KEY into .env.local
+npx ablo-sync connect apply                               # registers the database
+npx ablo-sync issuers add circle --issuer http://localhost:3000 >> .env.local   # lets this app sign people in
+npx ablo-sync push                                        # uploads ablo/schema.ts
+npx ablo-sync doctor                                      # everything green?
 ```
+
+`ABLO_API_KEY` is for these commands. The app itself signs in with the
+`ABLO_PROJECT`, `ABLO_BRANCH`, `ABLO_ISSUER`, `ABLO_AUDIENCE` and
+`ABLO_SIGNING_KEY` of the issuer. The command writes the key; copy the other four
+from the terminal into `.env.local`.
 
 ### 5. Seed a workspace to look at
 

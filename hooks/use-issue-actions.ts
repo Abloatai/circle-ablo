@@ -107,9 +107,6 @@ export function useIssueActions() {
          /**
           * Deletes the issue. Returns whether it went through, because the
           * caller usually has to navigate away and must not do so on failure.
-          *
-          * `delete()` takes `{ id }` — the `{ where: { id } }` shape is neither
-          * a type error nor a runtime error, and deletes nothing.
           */
          remove: async (issueId: string, identifier: string): Promise<boolean> => {
             if (!ablo) return false;

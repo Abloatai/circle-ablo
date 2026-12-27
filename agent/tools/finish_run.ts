@@ -27,13 +27,9 @@ export default defineTool({
             // payload rather than written, so the run kept advertising the step
             // it was on when it finished — two runs in this database still say
             // "summarising request" while reading as succeeded.
-            //
-            // The generated type spells the field `string | undefined`, which
-            // cannot say "clear this", so the payload is widened the same way
-            // `use-label-actions` widens ungrouping a label.
             currentStep: null,
             finishedAt: new Date(),
-         } as unknown as Record<string, never>,
+         },
       });
       const [mission] = await db
          .select({ id: reviewMission.id })

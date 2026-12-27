@@ -19,28 +19,47 @@ Circle is one Next.js app plus one agent runtime, over one Postgres:
 
 ## 1. Ablo needs a production plane
 
-`ablo dev` gives you a **sandbox branch** key, which is what `.env.local` holds
-in development. A branch is an isolation unit: rows written on it are invisible
-to production, and its schema history is its own. Production needs a key of its
+`ablo-sync dev` gives you a **sandbox branch**. A branch is an isolation unit:
+rows written on it are invisible to production, and its schema history is its
 own.
 
+**The key is for the command line only.** The running app holds no Ablo key: it
+signs its people, its agent and itself in with a key pair of its own, and the
+branch trusts the public half as an **issuer**.
+
 ```bash
-# 1. A secret production key from the Ablo dashboard — `ablo login` does not
-#    grant production authority, it stores a management credential that cannot
-#    write application data or push the production schema.
-export ABLO_API_KEY=sk_…
+# 1. A secret production key from the Ablo dashboard, in this shell only —
+#    `ablo-sync login` does not grant production authority, it stores a
+#    management credential that cannot push the production schema.
+export ABLO_API_KEY=…
 
-# 2. Register the production database against the production root, once.
-npx ablo connect apply --url postgres://…   # the DIRECT host, see below
-npx ablo connect check
+# 2. Register the production database against the production root.
+npx ablo-sync connect apply --url postgres://…   # the DIRECT host, see below
+npx ablo-sync connect check
 
-# 3. Push the schema to production.
-npx ablo push
+# 3. Register this app as an issuer, on the production branch. This makes the
+#    key pair, prints ABLO_SIGNING_KEY once, and shows the other four settings.
+npx ablo-sync login
+npx ablo-sync issuers add circle --issuer https://circle.example.com
 
-# 4. Confirm what the key acts on before trusting any of it.
-npx ablo whoami
-npx ablo doctor
+# 4. Set the ABLO_* variables of the table below on the app and on eve.
+
+# 5. Push the schema to production, and confirm what the key acts on.
+npx ablo-sync push
+npx ablo-sync whoami
+npx ablo-sync doctor
 ```
+
+Do not narrow the issuer with `--can`: Circle uses every model of its schema, and
+ends a person's sessions when they join or leave a team.
+
+**Coming from SDK 0.67 or earlier**, run all five steps again, step 2 included:
+the new version needs a table in your database that the old one did not create.
+Then remove `ABLO_API_KEY` from the app and from eve.
+
+**A CI job that creates branches** holds a key that can do only that. Run
+`npx ablo-sync keys create --can branches:write` once and give CI the result as
+`ABLO_API_KEY`.
 
 **Register the direct host, not the pooler.** Replication needs a session, and
 a pooler terminates it — refusing the connection in the same words a wrong
@@ -62,22 +81,28 @@ Two more things that bite here:
 
 ## 2. Environment
 
-| Variable                    | Needed for               | Missing means                                                             |
-| --------------------------- | ------------------------ | ------------------------------------------------------------------------- |
-| `DATABASE_URL`              | Migrations, seed, DDL    | Nothing runs.                                                             |
-| `DATABASE_URL_POOLED`       | Every request handler    | Falls back to the direct host — works, but see `db/index.ts`.             |
-| `BETTER_AUTH_SECRET`        | Sessions                 | Nothing runs.                                                             |
-| `BETTER_AUTH_URL`           | Sign-in origin           | Sign-in returns 403 from any other origin.                                |
-| `ABLO_API_KEY`              | Every write              | Nothing writes.                                                           |
-| `EVE_URL`                   | Agent dispatch           | **Dispatch throws** rather than quietly trying localhost.                 |
-| `AGENT_CHANNEL_SECRET`      | Agent dispatch           | The channel has no authenticator for Circle's calls and answers 401.      |
-| `AI_GATEWAY_API_KEY`        | `scout` completing a run | The agent's tools work; the model call does not.                          |
-| `GITHUB_APP_ID`             | GitHub integration       | GitHub cannot be connected.                                               |
-| `GITHUB_APP_SLUG`           | GitHub installation URL  | GitHub cannot be connected.                                               |
-| `GITHUB_APP_PRIVATE_KEY`    | GitHub API access        | Private pull requests cannot be read.                                     |
-| `GITHUB_APP_WEBHOOK_SECRET` | GitHub webhooks          | Repository and pull-request changes cannot be accepted safely.            |
-| `RESEND_API_KEY`            | Invitation email         | Invitations log to the console. Degrades gracefully — the app still runs. |
-| `EMAIL_FROM`                | Invitation sender        | Falls back to `Circle <onboarding@resend.dev>`.                           |
+| Variable                    | Needed for               | Missing means                                                               |
+| --------------------------- | ------------------------ | --------------------------------------------------------------------------- |
+| `DATABASE_URL`              | Migrations, seed, DDL    | Nothing runs.                                                               |
+| `DATABASE_URL_POOLED`       | Every request handler    | Falls back to the direct host — works, but see `db/index.ts`.               |
+| `BETTER_AUTH_SECRET`        | Sessions                 | Nothing runs.                                                               |
+| `BETTER_AUTH_URL`           | Sign-in origin           | Sign-in returns 403 from any other origin.                                  |
+| `ABLO_PROJECT`              | Every read and write     | Every page answers 500, and the log names the variable. Eve does not start. |
+| `ABLO_BRANCH`               | Every read and write     | The same. The id or the slug of the branch.                                 |
+| `ABLO_ISSUER`               | Every read and write     | The same. The name the issuer was registered with.                          |
+| `ABLO_AUDIENCE`             | Every read and write     | The same. The audience the issuer was registered with.                      |
+| `ABLO_SIGNING_KEY`          | Every read and write     | The same. The private JWK with its `kid`, as JSON. A secret.                |
+| `ABLO_API_URL`              | Another engine           | Ablo's hosted engine.                                                       |
+| `NEXT_PUBLIC_ABLO_API_URL`  | Another engine, browser  | Ablo's hosted engine. Read when the app is built.                           |
+| `EVE_URL`                   | Agent dispatch           | **Dispatch throws** rather than quietly trying localhost.                   |
+| `AGENT_CHANNEL_SECRET`      | Agent dispatch           | The channel has no authenticator for Circle's calls and answers 401.        |
+| `AI_GATEWAY_API_KEY`        | `scout` completing a run | The agent's tools work; the model call does not.                            |
+| `GITHUB_APP_ID`             | GitHub integration       | GitHub cannot be connected.                                                 |
+| `GITHUB_APP_SLUG`           | GitHub installation URL  | GitHub cannot be connected.                                                 |
+| `GITHUB_APP_PRIVATE_KEY`    | GitHub API access        | Private pull requests cannot be read.                                       |
+| `GITHUB_APP_WEBHOOK_SECRET` | GitHub webhooks          | Repository and pull-request changes cannot be accepted safely.              |
+| `RESEND_API_KEY`            | Invitation email         | Invitations log to the console. Degrades gracefully — the app still runs.   |
+| `EMAIL_FROM`                | Invitation sender        | Falls back to `Circle <onboarding@resend.dev>`.                             |
 
 ---
 
@@ -179,7 +204,7 @@ correct-looking credential is refused.
 
 1. Neon: production database, `wal_level = logical`, restart.
 2. Drizzle: `pnpm db:migrate` against `DATABASE_URL`.
-3. Ablo: `connect apply`, `connect check`, `push`, `doctor`.
+3. Ablo: the five steps of section 1, in that order.
 4. Register the GitHub App and configure its four environment variables on the
    app and eve.
 5. Deploy the app with the table above filled in.

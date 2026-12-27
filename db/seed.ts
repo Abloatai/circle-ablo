@@ -1,7 +1,7 @@
 /**
  * Turns `lib/domain/*` into real rows.
  *
- * Note the `db:seed` script chains `ablo connect resnapshot`: rows written
+ * Note the `db:seed` script chains `ablo-sync connect resnapshot`: rows written
  * straight to Postgres do not reach Ablo's clients until it reloads them, while
  * writes made through Ablo appear at once. Seeding is the former.
  *
@@ -14,7 +14,7 @@
  * Run only with CIRCLE_ACCEPTANCE_MAPPING on an empty dedicated fixture database.
  */
 import { sql } from 'drizzle-orm';
-import { sync } from '../ablo';
+import { abloTenantId as readAbloTenantId } from './ablo-tenant';
 import { db, getPool } from './index';
 import { readAcceptanceMapping, assertEmptySeedDatabase } from './acceptance';
 import * as t from './schema';
@@ -77,8 +77,7 @@ async function main() {
       throw new Error('Mapping does not match the seed organization, users and shared team');
    }
    await assertEmptySeedDatabase(getPool(), mapping);
-   await sync.ready();
-   const abloTenantId = sync.identity?.organizationId;
+   const abloTenantId = await readAbloTenantId();
    if (abloTenantId !== mapping.abloTenantId) throw new Error('Seed Ablo tenant mismatch');
    // Never truncate: a mistaken target or a partial prior seed must preserve its rows.
 

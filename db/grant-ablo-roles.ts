@@ -1,7 +1,7 @@
 /**
  * Grants Ablo's two logins access to the synced tables.
  *
- * `ablo connect` does this when it provisions the roles, so this is only for
+ * `ablo-sync connect` does this when it provisions the roles, so this is only for
  * tables added afterwards: a new table needs the publication membership, a
  * replica identity, and these grants, or the snapshot fails with a permission
  * error and rows never load.

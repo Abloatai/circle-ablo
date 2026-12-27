@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { sessions } from '@/ablo/sessions';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { getViewer } from '@/lib/session';
@@ -103,6 +104,11 @@ export async function DELETE(
       );
    }
 
+   const members = await db
+      .select({ id: t.teamMember.userId })
+      .from(t.teamMember)
+      .where(eq(t.teamMember.teamId, teamId));
+
    const deleted = await db.transaction(async (tx) => {
       // Issue-scoped rows first: they are found through the issues, and some
       // carry no team_id of their own.
@@ -149,6 +155,8 @@ export async function DELETE(
 
       return { issues: issueIds.length, projects: projectIds.length };
    });
+
+   await Promise.all(members.map((user) => sessions.end({ user })));
 
    return Response.json({ ok: true, ...deleted });
 }

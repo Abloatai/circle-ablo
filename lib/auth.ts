@@ -1,9 +1,14 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { organization } from 'better-auth/plugins';
+import { sessions } from '@/ablo/sessions';
 import { db } from '@/db';
 import { invitationEmail, sendEmail } from '@/lib/email';
+
+/** An Ablo session keeps the groups it began with, so it ends when they change. An open browser asks for the next one by itself. */
+const groupsChanged = (id: string) => sessions.end({ user: { id } });
 
 /**
  * Identity for Circle.
@@ -30,8 +35,23 @@ export const auth = betterAuth({
          title: { type: 'string', required: false },
       },
    },
+   hooks: {
+      // The organization plugin has no hook for someone who leaves by themselves.
+      after: createAuthMiddleware(async (ctx) => {
+         const userId = ctx.context.session?.user.id;
+         const left =
+            ctx.path === '/organization/leave' && !(ctx.context.returned instanceof Error);
+         if (left && userId) await groupsChanged(userId);
+      }),
+   },
    plugins: [
       organization({
+         organizationHooks: {
+            afterAcceptInvitation: async ({ user }) => void (await groupsChanged(user.id)),
+            afterRemoveMember: async ({ user }) => void (await groupsChanged(user.id)),
+            afterAddTeamMember: async ({ user }) => void (await groupsChanged(user.id)),
+            afterRemoveTeamMember: async ({ user }) => void (await groupsChanged(user.id)),
+         },
          teams: { enabled: true, defaultTeam: { enabled: false } },
          async sendInvitationEmail({ id, email, organization: org, inviter }) {
             const base = process.env.BETTER_AUTH_URL ?? 'http://localhost:3000';

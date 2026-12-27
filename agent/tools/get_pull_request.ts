@@ -5,7 +5,7 @@ import {
    mentionsGitHubPullRequest,
    parseGitHubPullRequestUrl,
 } from '../../lib/github/pull-request-url';
-import { listAllWhere, loadRun } from '../lib/circle';
+import { loadRun } from '../lib/circle';
 import { loadAuthorizedReviewContext } from '../lib/review-context';
 
 export default defineTool({
@@ -49,14 +49,8 @@ export default defineTool({
          const issue = await context.ablo.issue.get({ id: context.issueId });
          if (!issue) return { error: 'The issue is no longer readable.' };
          const [comments, pullRequests] = await Promise.all([
-            listAllWhere(
-               (page) => context.ablo.comment.list(page),
-               (comment) => comment.issueId === context.issueId
-            ),
-            listAllWhere(
-               (page) => context.ablo.issuePullRequest.list(page),
-               (pullRequest) => pullRequest.issueId === context.issueId
-            ),
+            context.ablo.comment.listAll({ where: { issueId: context.issueId } }),
+            context.ablo.issuePullRequest.listAll({ where: { issueId: context.issueId } }),
          ]);
 
          const authorized =

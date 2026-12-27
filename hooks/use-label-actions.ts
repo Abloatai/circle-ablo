@@ -41,13 +41,8 @@ export function useLabelActions() {
             if (!ablo) return;
             try {
                // `null` clears it; `undefined` would be dropped from the
-               // payload and leave the old group in place. The generated type
-               // says `string | undefined`, so the payload is widened the same
-               // way `use-issue-actions` widens an unassign.
-               await ablo.label.update({
-                  id,
-                  data: { parentId } as unknown as Record<string, never>,
-               });
+               // payload and leave the old group in place.
+               await ablo.label.update({ id, data: { parentId } });
             } catch (error) {
                toast.error('Could not move the label', {
                   description: error instanceof Error ? error.message : undefined,

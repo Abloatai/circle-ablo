@@ -12,11 +12,9 @@ import { useWorkspace } from '@/components/providers/workspace-provider';
  * the write rule, because identity is not workspace data. `organization`,
  * `member`, `team` and `teamMember` are the plugin's tables.
  *
- * **The navigation afterwards is a full page load on purpose.** An Ablo session
- * is minted with the sync groups the person's membership implies, and those are
- * fixed for the life of the session. A client-side `router.push` would leave the
- * browser subscribed to a team it has just left, still receiving its rows. Only
- * a fresh document mints a fresh session.
+ * The navigation afterwards is a full page load: the teams in the sidebar come
+ * from the server. What this browser may read has changed by then, because the
+ * server ends the person's Ablo sessions.
  */
 export function useMembershipActions() {
    const { organizationId, organizationSlug } = useWorkspace();
@@ -38,7 +36,6 @@ export function useMembershipActions() {
                toast.error(`Could not leave ${teamName}`, { description: body.error });
                return false;
             }
-            // Re-mint: this browser must stop receiving the team's rows.
             window.location.href = `/${organizationSlug}`;
             return true;
          } catch (error) {

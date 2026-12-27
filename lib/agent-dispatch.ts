@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { createAgentClient, findWorkspaceAgent } from '@/lib/agent-runtime';
 import type { Viewer } from '@/lib/session';
 
@@ -20,8 +20,11 @@ export async function dispatchIssueAgent(input: {
    agentUserId: string;
    prompt?: string;
 }): Promise<{ runId: string; sessionId: string }> {
-   await sync.ready();
-   const issue = await sync.issue.get({ id: input.issueId });
+   const ablo = serverClient(
+      ['issue.read', 'agentRun.create', 'agentRun.update'],
+      input.viewer.teamIds.map((teamId) => `team:${teamId}` as const)
+   );
+   const issue = await ablo.issue.get({ id: input.issueId });
    if (!issue) throw new AgentDispatchError('Unknown issue', 404);
    if (!input.viewer.teamIds.includes(issue.teamId)) {
       throw new AgentDispatchError('Not your team', 403);
@@ -35,7 +38,7 @@ export async function dispatchIssueAgent(input: {
    if (!agent) throw new AgentDispatchError('That member is not an agent', 400);
 
    const request = input.prompt?.trim() || `${issue.title}\n\n${issue.description ?? ''}`.trim();
-   const created = await sync.agentRun.create({
+   const created = await ablo.agentRun.create({
       data: {
          workspaceId: input.viewer.organizationId,
          agentUserId: agent,
@@ -59,13 +62,13 @@ export async function dispatchIssueAgent(input: {
          ].join('\n'),
       });
 
-      await sync.agentRun.update({
+      await ablo.agentRun.update({
          id: created.id,
          data: { status: 'running', sessionId: session.state.sessionId },
       });
       return { runId: created.id, sessionId: session.state.sessionId };
    } catch (error) {
-      await sync.agentRun.update({
+      await ablo.agentRun.update({
          id: created.id,
          data: {
             status: 'failed',

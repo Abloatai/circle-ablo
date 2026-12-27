@@ -1,7 +1,7 @@
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
 import { storedBlocksToMarkdown } from '../../lib/data/content-blocks';
-import { listAll, listAllWhere, listRunComments, loadRun } from '../lib/circle';
+import { listRunComments, loadRun } from '../lib/circle';
 
 export default defineTool({
    description:
@@ -16,17 +16,12 @@ export default defineTool({
       const issue = await context.ablo.issue.get({ id: context.issueId });
       if (!issue) return { error: 'The issue is no longer readable.' };
 
-      // Narrowed in `listAllWhere` rather than by the server, which matches
-      // nothing on a `where` over a reference field — see the note there.
-      const [comments, pullRequests] = await Promise.all([
+      const [comments, pullRequests, states] = await Promise.all([
          listRunComments(context),
-         listAllWhere(
-            (page) => context.ablo.issuePullRequest.list(page),
-            (pullRequest) => pullRequest.issueId === context.issueId
-         ),
+         context.ablo.issuePullRequest.listAll({ where: { issueId: context.issueId } }),
+         context.ablo.workflowState.listAll(),
       ]);
 
-      const states = await listAll((page) => context.ablo.workflowState.list(page));
       const status = states.find((state) => state.id === issue.statusId);
       const discussion = comments.map((comment) => ({
          role:

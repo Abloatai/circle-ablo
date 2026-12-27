@@ -2,9 +2,8 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import Ablo from '@abloatai/ablo';
-import { syncGroup } from '@abloatai/ablo/schema';
-import { sessions } from '@/ablo';
 import { schema } from '@/ablo/schema';
+import { sessions } from '@/ablo/sessions';
 import { getViewer } from '@/lib/session';
 
 /**
@@ -63,16 +62,16 @@ export async function POST(request: Request): Promise<Response> {
 
    const number = await nextIssueNumber(teamId, viewer.organizationId);
 
-   const { token } = await sessions.create({
-      user: { id: viewer.id },
-      can: { issue: ['create'] },
-      groups: [syncGroup('team', teamId)],
-   });
    const client = Ablo({
       schema,
-      apiKey: token,
       baseURL: process.env.ABLO_API_URL,
       transport: 'http',
+      session: () =>
+         sessions.create({
+            user: { id: viewer.id },
+            can: { issue: ['create'] },
+            groups: [`team:${teamId}`],
+         }),
    });
    try {
       await client.ready();

@@ -2,23 +2,17 @@
  * The agent's access to Circle's data.
  *
  * Least privilege is enforced here rather than in the prompt: a tool is given a
- * `runId`, loads that run with the project credential, and then mints a session
- * scoped to the run's team. The model never names a team, an issue outside its
- * run, or a capability — so a confused or adversarial turn cannot widen what
- * the agent can touch.
+ * `runId`, loads that run, and then gets a session scoped to the run's team.
+ * The model never names a team, an issue outside its run, or a capability — so
+ * a confused or adversarial turn cannot widen what the agent can touch.
  */
 import Ablo from '@abloatai/ablo';
-import Sessions from '@abloatai/ablo/sessions';
-import { identityAnchor, syncGroup } from '@abloatai/ablo/schema';
 import { and, asc, eq } from 'drizzle-orm';
 import { schema } from '../../ablo/schema';
+import { sessions } from '../../ablo/sessions';
 import { db } from '../../db';
 import { agentRun, comment } from '../../db/schema/app';
-
-/** Project-scoped, server-only. Used to read the run record and mint tokens. */
-const project = Ablo({ apiKey: process.env.ABLO_API_KEY, baseURL: process.env.ABLO_API_URL, schema, transport: 'http' });
-
-const sessions = Sessions({ apiKey: process.env.ABLO_API_KEY, baseURL: process.env.ABLO_API_URL, schema });
+import { member, team, teamMember } from '../../db/schema/auth';
 
 export interface RunContext {
    runId: string;
@@ -30,51 +24,76 @@ export interface RunContext {
    teamId: string;
    agentUserId: string;
    prompt: string;
-   /**
-    * Scoped to this run's team, with only the operations the agent needs.
-    * Typed off the constructed value — the docs are explicit that
-    * `ReturnType<typeof Ablo>` collapses to the untyped overload.
-    */
-   ablo: typeof project;
+   /** Scoped to this run's team, with only the operations the agent needs. */
+   ablo: ReturnType<typeof runClient>;
 }
 
-async function createRunContext(run: typeof agentRun.$inferSelect): Promise<RunContext> {
-   await project.ready();
+type Run = typeof agentRun.$inferSelect;
 
-   const session = await sessions.create({
-      agent: { id: run.agentUserId },
-      can: {
-         issue: ['read', 'update'],
-         comment: ['read', 'create'],
-         issuePullRequest: ['read'],
-         issueActivity: ['read', 'create'],
-         agentRun: ['read', 'update'],
-         agentMessage: ['read', 'create'],
-         notification: ['create'],
-         workflowState: ['read'],
-         reviewMission: ['read', 'update'],
-         reviewAnalysis: ['read', 'create', 'update'],
-         reviewFinding: ['read', 'create', 'update'],
-      },
-      /**
-       * The run's team, **and** its organization.
-       *
-       * The team anchor alone is not enough: `workflowState` is org-scoped, so
-       * a team-only session reads zero statuses — and the agent then cannot
-       * call `set_status` at all, because `get_assignment` hands it an empty
-       * list of names to choose from. It said so itself in a comment before
-       * this was found: "no status change was made because the assignment
-       * returned no available statuses".
-       *
-       * This does not widen what the agent can do. The `can` list above is what
-       * grants operations, and the only org-scoped model in it is
-       * `workflowState`, read-only — which is exactly the reference data it
-       * needs to name a status and nothing else.
-       */
-      groups: [syncGroup('team', run.teamId), identityAnchor('org', run.organizationId)],
+const runClient = (run: Run) =>
+   Ablo({
+      schema,
+      baseURL: process.env.ABLO_API_URL,
+      transport: 'http',
+      session: () => runSession(run),
    });
 
-   const ablo = Ablo({ apiKey: session.token, baseURL: process.env.ABLO_API_URL, schema, transport: 'http' });
+/** The agent acts for the person who handed the work over, and only while they are on the run's team. */
+async function runSession(run: Run) {
+   const asOf = new Date();
+   const [requester] = await db
+      .select({ id: teamMember.userId })
+      .from(teamMember)
+      .innerJoin(team, eq(team.id, teamMember.teamId))
+      .innerJoin(
+         member,
+         and(eq(member.organizationId, team.organizationId), eq(member.userId, teamMember.userId))
+      )
+      .where(and(eq(teamMember.teamId, run.teamId), eq(teamMember.userId, run.requestedById)))
+      .limit(1);
+   if (!requester) throw new Error('Whoever asked for this run is no longer on its team');
+
+   return sessions.create(
+      {
+         user: { id: run.requestedById },
+         agent: { id: run.agentUserId },
+         can: {
+            issue: ['read', 'update'],
+            comment: ['read', 'create'],
+            issuePullRequest: ['read'],
+            issueActivity: ['read', 'create'],
+            agentRun: ['read', 'update'],
+            agentMessage: ['read', 'create'],
+            notification: ['create'],
+            workflowState: ['read'],
+            reviewMission: ['read', 'update'],
+            reviewAnalysis: ['read', 'create', 'update'],
+            reviewFinding: ['read', 'create', 'update'],
+         },
+         /**
+          * The run's team, its organization, and the person it reports to.
+          *
+          * The team anchor alone is not enough: `workflowState` is org-scoped, so
+          * a team-only session reads zero statuses — and the agent then cannot
+          * call `set_status` at all, because `get_assignment` hands it an empty
+          * list of names to choose from. It said so itself in a comment before
+          * this was found: "no status change was made because the assignment
+          * returned no available statuses".
+          *
+          * This does not widen what the agent can do. The `can` list above is what
+          * grants operations, and the only org-scoped model in it is
+          * `workflowState`, read-only — which is exactly the reference data it
+          * needs to name a status and nothing else. A notification reaches only its
+          * own person, so telling them takes their group.
+          */
+         groups: [`team:${run.teamId}`, `org:${run.organizationId}`, `user:${run.requestedById}`],
+      },
+      { asOf }
+   );
+}
+
+async function createRunContext(run: Run): Promise<RunContext> {
+   const ablo = runClient(run);
    await ablo.ready();
 
    return {
@@ -107,58 +126,6 @@ export async function loadRunBySessionId(sessionId: string): Promise<RunContext>
    const [run] = await db.select().from(agentRun).where(eq(agentRun.sessionId, sessionId)).limit(1);
    if (!run) throw new Error(`No agent run for Eve session ${sessionId}`);
    return createRunContext(run);
-}
-
-/**
- * Every row of a collection, not just the first page.
- *
- * Since 0.53 a server read is a page: the server applies a default size (20 at
- * the time of writing) and caps the largest, so a `list()` that returns fewer
- * rows than exist is normal, silent, and indistinguishable from a complete
- * read — `ModelList` is an array, so nothing complains. A tool that resolves a
- * status by name or reads a whole discussion has to walk the pages or it
- * reasons about a truncated set.
- */
-export async function listAll<T>(
-   readPage: (page: { cursor?: string }) => Promise<readonly T[] & { nextCursor: string | null }>
-): Promise<T[]> {
-   const rows: T[] = [];
-   let cursor: string | undefined;
-
-   // A cursor that does not advance would spin forever; stop rather than hang a
-   // tool call, and let the caller work with what arrived.
-   for (let page = 0; page < 1000; page += 1) {
-      const batch = await readPage(cursor ? { cursor } : {});
-      rows.push(...batch);
-      if (!batch.nextCursor || batch.nextCursor === cursor) break;
-      cursor = batch.nextCursor;
-   }
-
-   return rows;
-}
-
-/**
- * Every row of a collection that matches, narrowed here rather than by the
- * server.
- *
- * **A server `list({ where })` on a reference field matches nothing.** It
- * filters correctly on `id`, `title`, `identifier`, `rank`, `body` and
- * `description`, and returns zero rows — no error, still a well-typed array —
- * for every `*Id` field: `issueId`, `teamId`, `statusId`, `assigneeId`,
- * `projectId`, `authorId`. Measured on 0.55 across three models, in the object
- * form and in the `[[column, value]]` tuple form the server's own error message
- * documents. This tool read the discussion on its issue with
- * `where: { issueId }` and had been handing the model an empty one.
- *
- * The reactive client's `local.list({ where })` is unaffected — that filter runs
- * over the local pool — so this workaround belongs to the agent's HTTP client
- * and not to the browser's hooks.
- */
-export async function listAllWhere<T>(
-   readPage: (page: { cursor?: string }) => Promise<readonly T[] & { nextCursor: string | null }>,
-   keep: (row: T) => boolean
-): Promise<T[]> {
-   return (await listAll(readPage)).filter(keep);
 }
 
 /**

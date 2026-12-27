@@ -15,10 +15,10 @@ minimumReleaseAgeExclude:
   - nitro
   - rolldown
   - workflow
-  - '@abloatai/ablo@0.66.16'
-  - '@abloatai/cli@0.66.16'
-  - '@abloatai/humans@0.66.16'
-  - '@abloatai/transaction@0.66.16'
+  - '@abloatai/ablo@0.68.0'
+  - '@abloatai/cli@0.68.0'
+  - '@abloatai/humans@0.68.0'
+  - '@abloatai/transaction@0.68.0'
 
 # Security fixes for transitive dependencies whose parent pins a vulnerable
 # version exactly. Remove each entry once the parent ships the fix.

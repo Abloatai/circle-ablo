@@ -16,14 +16,14 @@
       "auth:generate": "better-auth generate --config lib/auth.ts --output db/schema/auth.ts --yes",
       "db:seed": "tsx --env-file=.env.local db/seed.ts && pnpm ablo:reload",
       "db:backfill": "tsx --env-file=.env.local db/backfill-ablo-tenant.ts",
-      "ablo:reload": "ablo connect resnapshot --yes --env-file .env.local",
+      "ablo:reload": "ablo-sync connect resnapshot --yes --env-file .env.local",
       "test": "playwright test",
       "test:e2e": "playwright test --project=e2e",
       "test:unit": "playwright test --project=unit",
       "test:ui": "playwright test --project=e2e --ui"
    },
    "dependencies": {
-      "@abloatai/ablo": "0.66.16",
+      "@abloatai/ablo": "0.68.0",
       "@hookform/resolvers": "^4.1.2",
       "@kayron013/lexorank": "^2.0.0",
       "@radix-ui/react-alert-dialog": "^1.1.6",
@@ -81,8 +81,8 @@
       "zustand": "^5.0.3"
    },
    "devDependencies": {
-      "@abloatai/cli": "0.66.16",
-      "@abloatai/humans": "0.66.16",
+      "@abloatai/cli": "0.68.0",
+      "@abloatai/humans": "0.68.0",
       "@eslint/eslintrc": "^3",
       "@playwright/test": "^1.62.1",
       "@tailwindcss/postcss": "^4",

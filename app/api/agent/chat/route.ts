@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import * as t from '@/db/schema';
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { getViewer } from '@/lib/session';
 import { createAgentClient, findWorkspaceAgent } from '@/lib/agent-runtime';
 
@@ -36,8 +36,6 @@ export async function POST(request: Request): Promise<Response> {
    const text = prompt?.trim();
    if (!text) return Response.json({ error: 'A message is required' }, { status: 400 });
 
-   await sync.ready();
-
    const existing = runId ? await loadChatRun(runId, viewer.organizationId) : undefined;
    if (runId && !existing) return Response.json({ error: 'Unknown chat' }, { status: 404 });
    if (existing && !viewer.teamIds.includes(existing.teamId)) {
@@ -53,10 +51,15 @@ export async function POST(request: Request): Promise<Response> {
    const agentId = await findWorkspaceAgent(viewer.organizationId, team, requestedAgentId);
    if (!agentId) return Response.json({ error: 'No agent in this workspace' }, { status: 400 });
 
+   const ablo = serverClient(
+      ['agentRun.create', 'agentRun.update', 'agentMessage.create'],
+      [`team:${team}`]
+   );
+
    // A new chat is a new run; a follow-up reuses the one it belongs to.
    const run =
       existing ??
-      (await sync.agentRun.create({
+      (await ablo.agentRun.create({
          data: {
             workspaceId: viewer.organizationId,
             agentUserId: agentId,
@@ -70,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
 
    // The person's turn, recorded before the agent is reached — so a failure
    // leaves the question on screen rather than swallowing it.
-   await sync.agentMessage.create({
+   await ablo.agentMessage.create({
       data: {
          workspaceId: viewer.organizationId,
          teamId: team,
@@ -82,7 +85,7 @@ export async function POST(request: Request): Promise<Response> {
    });
 
    try {
-      await sync.agentRun.update({ id: run.id, data: { status: 'running' } });
+      await ablo.agentRun.update({ id: run.id, data: { status: 'running' } });
 
       const client = createAgentClient();
       const message = [
@@ -129,7 +132,7 @@ export async function POST(request: Request): Promise<Response> {
 
       const reply = result.message?.trim();
       if (reply) {
-         await sync.agentMessage.create({
+         await ablo.agentMessage.create({
             data: {
                workspaceId: viewer.organizationId,
                teamId: team,
@@ -141,7 +144,7 @@ export async function POST(request: Request): Promise<Response> {
          });
       }
 
-      await sync.agentRun.update({
+      await ablo.agentRun.update({
          id: run.id,
          data: {
             // `waiting` is the agent parked for the next message, which is what
@@ -163,7 +166,7 @@ export async function POST(request: Request): Promise<Response> {
       const message = error instanceof Error ? error.message : 'Could not reach the agent runtime';
       // The failure is a row, not a toast: whoever opens the chat later needs to
       // see why it stopped.
-      await sync.agentMessage.create({
+      await ablo.agentMessage.create({
          data: {
             workspaceId: viewer.organizationId,
             teamId: team,
@@ -173,7 +176,7 @@ export async function POST(request: Request): Promise<Response> {
             body: `Could not reach the agent: ${message}`,
          },
       });
-      await sync.agentRun.update({
+      await ablo.agentRun.update({
          id: run.id,
          data: { status: 'failed', error: message, finishedAt: new Date() },
       });

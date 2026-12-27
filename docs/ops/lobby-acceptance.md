@@ -6,18 +6,18 @@ successful reproduction of the unchanged snapshot. Nothing here deploys Circle.
 
 ## Runtime and credentials
 
-The fixture uses published Ablo 0.66.16, React 19.2.8 and Next 16.4.0; install
+The fixture uses published Ablo 0.68.0, React 19.2.8 and Next 16.4.0; install
 the committed lock with `pnpm install --frozen-lockfile`. Next 15.2's bundled React
 lacked the SDK's `useEffectEvent` dependency even after upgrading React itself.
 The build keeps the previous webpack path explicitly. Next 16 removed `next
 lint`, so lint now invokes the existing ESLint configuration directly.
 
 Better Auth owns application identity and membership in Postgres. Set
-`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and server-only
-`ABLO_API_KEY` for an actual acceptance run. Use a fresh disposable database and
+`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and the server-only
+`ABLO_*` settings of `DEPLOY.md` for an actual acceptance run. Use a fresh disposable database and
 Ablo branch. For an isolated backend, set server-side `ABLO_API_URL` and
 build-time `NEXT_PUBLIC_ABLO_API_URL` to the same reachable backend. The browser
-URL is public configuration; never place the API key in a `NEXT_PUBLIC_` variable.
+URL is public configuration; never place the signing key in a `NEXT_PUBLIC_` variable.
 Omitting these URLs retains SDK endpoint defaults.
 
 The application migrations currently leave some tenant/team columns nullable
@@ -30,16 +30,16 @@ must not be bypassed.
 `db/seed.ts` clears application tables: never run it against an
 existing customer's database. It now supplies project-label team IDs.
 
-`ablo/index.ts` owns the privileged data client and separate session issuer.
-The session route still checks origin and authentication, derives groups from
+`ablo/sessions.ts` signs every session and `ablo/index.ts` gives the server a
+client for the groups of one request. The session route still checks origin and authentication, derives groups from
 server-side membership and grants the existing operation allowlist. Agent
 issuance retains its narrower run-derived grants. The browser obtains short-lived
-credentials through `session.endpoint`; it never receives the issuer key.
+credentials through `session.endpoint`; it never receives the signing key.
 Authentication failures must remain failures, not fallback privileged access.
 The issue-create route validates the requested team and relations, then mints a
 short-lived user credential granting only `issue.create` in that team. Its client
-is disposed after the write. Project credentials alone do not authorize writes
-to arbitrary row subjects. Other server-side mutating flows remain unverified.
+is disposed after the write. A session without a row's group does not authorize
+writes to it, the server's own included. Other server-side mutating flows remain unverified.
 
 Each schema model has an organization, team or user subject in addition to the
 Ablo tenant column. Serialization tests verify those subjects survive the released
@@ -187,7 +187,7 @@ review live in [Lobby PR #21](https://github.com/Abloatai/lobby/pull/21).
 
 ## Full application suite on deployed staging
 
-Use released SDK/CLI/humans 0.66.16 and the frozen lockfile. The operator owns a
+Use released SDK/CLI/humans 0.68.0 and the frozen lockfile. The operator owns a
 fresh synthetic Ablo tenant and a disposable application database reachable by
 the staging backend. Never point the seed or tests at the staging control-plane
 database. Database and Ablo credentials stay outside Git and test reports.
@@ -207,10 +207,10 @@ it does not select whichever organization happens to be oldest. The pool prefers
 `DATABASE_URL_POOLED` when set, so verify that connection as well.
 
 Apply migrations and the reviewed source database contract, register the source
-using `ablo connect apply`, then push the schema. Seed refuses occupied public
+using `ablo-sync connect apply`, then push the schema. Seed refuses occupied public
 tables and never truncates them. A partial seed must be inspected rather than
-rerun over existing data. After seeding, request `ablo connect resnapshot` and
-wait for `ablo connect check` to confirm readiness.
+rerun over existing data. After seeding, request `ablo-sync connect resnapshot` and
+wait for `ablo-sync connect check` to confirm readiness.
 
 Build with both `ABLO_API_URL` and `NEXT_PUBLIC_ABLO_API_URL` targeting
 `https://api-staging.abloatai.com`. Record the build ID and source/lock hashes;

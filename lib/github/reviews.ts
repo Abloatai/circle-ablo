@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { format, formatDistanceToNow } from 'date-fns';
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { dispatchIssueAgent } from '@/lib/agent-dispatch';
@@ -484,7 +484,19 @@ export async function deployReviewTeamToCodeReview(input: {
       )
       .limit(1);
 
-   await sync.ready();
+   const ablo = serverClient(
+      [
+         'issue.create',
+         'issue.update',
+         'issuePullRequest.create',
+         'reviewMission.create',
+         'reviewMission.update',
+         'reviewAnalysis.create',
+         'comment.create',
+         'notification.create',
+      ],
+      [`team:${repository.teamId}`, `user:${input.viewer.id}`]
+   );
    let issue = existingIssues[0];
    let createdIssue = false;
 
@@ -534,7 +546,7 @@ export async function deployReviewTeamToCodeReview(input: {
       if (!status) throw new Error('This team does not have an active issue status');
 
       const number = await nextIssueNumber(repository.teamId, input.viewer.organizationId);
-      const created = await sync.issue.create({
+      const created = await ablo.issue.create({
          data: {
             workspaceId: input.viewer.organizationId,
             teamId: repository.teamId,
@@ -556,7 +568,7 @@ export async function deployReviewTeamToCodeReview(input: {
       issue = { id: created.id, identifier: `${team[0].key}-${number}` };
       createdIssue = true;
 
-      await sync.issuePullRequest.create({
+      await ablo.issuePullRequest.create({
          data: {
             id: crypto.randomUUID(),
             workspaceId: input.viewer.organizationId,
@@ -568,7 +580,7 @@ export async function deployReviewTeamToCodeReview(input: {
          },
       });
    } else {
-      await sync.issue.update({ id: issue.id, data: { assigneeId: agentUserId } });
+      await ablo.issue.update({ id: issue.id, data: { assigneeId: agentUserId } });
    }
 
    const [activeMission] = await db
@@ -596,7 +608,7 @@ export async function deployReviewTeamToCodeReview(input: {
       };
    }
 
-   const mission = await sync.reviewMission.create({
+   const mission = await ablo.reviewMission.create({
       data: {
          workspaceId: input.viewer.organizationId,
          teamId: repository.teamId,
@@ -620,7 +632,7 @@ export async function deployReviewTeamToCodeReview(input: {
          ['claude', 'cross_review'],
          ['scout', 'synthesis'],
       ].map(([model, phase]) =>
-         sync.reviewAnalysis.create({
+         ablo.reviewAnalysis.create({
             data: {
                id: crypto.randomUUID(),
                workspaceId: input.viewer.organizationId,
@@ -651,7 +663,7 @@ export async function deployReviewTeamToCodeReview(input: {
          agentUserId,
          prompt: request,
       });
-      await sync.reviewMission.update({
+      await ablo.reviewMission.update({
          id: mission.id,
          data: { status: 'running', phase: 'independent', agentRunId: run.runId },
       });
@@ -665,7 +677,7 @@ export async function deployReviewTeamToCodeReview(input: {
          `GPT and Claude are reviewing ${pull.repository}#${pull.number} independently at ${pull.headSha.slice(0, 12)}. They will challenge each other’s findings before Scout publishes the final verdict.`,
       ].join('\n');
       const feedbackWrites: Promise<unknown>[] = [
-         sync.comment.create({
+         ablo.comment.create({
             data: {
                id: `review_started_${mission.id}`,
                workspaceId: input.viewer.organizationId,
@@ -678,7 +690,7 @@ export async function deployReviewTeamToCodeReview(input: {
                reactions: {},
             },
          }),
-         sync.notification.create({
+         ablo.notification.create({
             data: {
                id: `review_started_${mission.id}`,
                workspaceId: input.viewer.organizationId,
@@ -691,7 +703,7 @@ export async function deployReviewTeamToCodeReview(input: {
       ];
       if (activeStatus) {
          feedbackWrites.push(
-            sync.issue.update({ id: issue.id, data: { statusId: activeStatus.id } })
+            ablo.issue.update({ id: issue.id, data: { statusId: activeStatus.id } })
          );
       }
       const feedbackResults = await Promise.allSettled(feedbackWrites);
@@ -707,7 +719,7 @@ export async function deployReviewTeamToCodeReview(input: {
          });
       }
    } catch (error) {
-      await sync.reviewMission.update({
+      await ablo.reviewMission.update({
          id: mission.id,
          data: { status: 'failed' },
       });

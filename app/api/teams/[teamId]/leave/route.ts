@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { sessions } from '@/ablo/sessions';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { getViewer } from '@/lib/session';
@@ -42,6 +43,8 @@ export async function POST(
    await db
       .delete(t.teamMember)
       .where(and(eq(t.teamMember.teamId, teamId), eq(t.teamMember.userId, viewer.id)));
+   // An open browser stops receiving the team's rows.
+   await sessions.end({ user: { id: viewer.id } });
 
    return Response.json({ ok: true });
 }
