@@ -28,10 +28,10 @@ signs its people, its agent and itself in with a key pair of its own, and the
 branch trusts the public half as an **issuer**.
 
 ```bash
-# 1. A secret production key from the Ablo dashboard, in this shell only —
-#    `ablo-sync login` does not grant production authority, it stores a
-#    management credential that cannot push the production schema.
-export ABLO_API_KEY=…
+# 1. Log in as an owner or administrator of the project, and make a secret key
+#    (`sk_…`) for steps 2 and 5. It stays in this shell and is shown only once.
+npx ablo-sync login
+export ABLO_API_KEY="$(npx ablo-sync keys create)"
 
 # 2. Register the production database against the production root.
 npx ablo-sync connect apply --url postgres://…   # the DIRECT host, see below
@@ -39,7 +39,6 @@ npx ablo-sync connect check
 
 # 3. Register this app as an issuer, on the production branch. This makes the
 #    key pair, prints ABLO_SIGNING_KEY once, and shows the other four settings.
-npx ablo-sync login
 npx ablo-sync issuers add circle --issuer https://circle.example.com
 
 # 4. Set the ABLO_* variables of the table below on the app and on eve.
@@ -57,9 +56,13 @@ ends a person's sessions when they join or leave a team.
 the new version needs a table in your database that the old one did not create.
 Then remove `ABLO_API_KEY` from the app and from eve.
 
-**A CI job that creates branches** holds a key that can do only that. Run
-`npx ablo-sync keys create --can branches:write` once and give CI the result as
-`ABLO_API_KEY`.
+**CI gets a key of its own**, with only the words it needs. Make it once and give
+it to CI as `ABLO_API_KEY`:
+
+```bash
+npx ablo-sync keys create --can branches:write   # makes branches and pushes to them
+npx ablo-sync keys create --can schema:push      # pushes to production itself
+```
 
 **Register the direct host, not the pooler.** Replication needs a session, and
 a pooler terminates it — refusing the connection in the same words a wrong

@@ -78,7 +78,8 @@ npx ablo-sync push                                        # uploads ablo/schema.
 npx ablo-sync doctor                                      # everything green?
 ```
 
-`ABLO_API_KEY` is for these commands. The app itself signs in with the
+`ABLO_API_KEY` is for these commands and lasts some hours; `ablo-sync dev` writes
+a new one. The app itself signs in with the
 `ABLO_PROJECT`, `ABLO_BRANCH`, `ABLO_ISSUER`, `ABLO_AUDIENCE` and
 `ABLO_SIGNING_KEY` of the issuer. The command writes the key; copy the other four
 from the terminal into `.env.local`.
