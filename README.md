@@ -70,19 +70,21 @@ pnpm db:migrate
 ### 4. Connect Ablo
 
 ```bash
+BRANCH=my-branch   # an Ablo branch of your own; without --branch these commands act on production
 npx ablo-sync login
-npx ablo-sync dev --branch $(git branch --show-current)   # writes ABLO_API_KEY into .env.local
-npx ablo-sync connect apply                               # registers the database
-npx ablo-sync issuers add circle --issuer http://localhost:3000 >> .env.local   # lets this app sign people in
-npx ablo-sync push                                        # uploads ablo/schema.ts
-npx ablo-sync doctor                                      # everything green?
+npx ablo-sync branch create $BRANCH
+export ABLO_API_KEY="$(npx ablo-sync keys create --can '*,schema:push' --branch $BRANCH)"
+npx ablo-sync connect apply                    # registers the database
+npx ablo-sync issuers add circle --issuer http://localhost:3000 --branch $BRANCH >> .env.local
+npx ablo-sync push                             # uploads ablo/schema.ts
+npx ablo-sync dev --no-watch --branch $BRANCH  # writes ABLO_API_KEY into .env.local
+npx ablo-sync doctor                           # everything green?
 ```
 
-`ABLO_API_KEY` is for these commands and lasts some hours; `ablo-sync dev` writes
-a new one. The app itself signs in with the
-`ABLO_PROJECT`, `ABLO_BRANCH`, `ABLO_ISSUER`, `ABLO_AUDIENCE` and
-`ABLO_SIGNING_KEY` of the issuer. The command writes the key; copy the other four
-from the terminal into `.env.local`.
+`issuers add` lets this app sign people in: it writes `ABLO_SIGNING_KEY`, and shows
+`ABLO_PROJECT`, `ABLO_BRANCH`, `ABLO_ISSUER` and `ABLO_AUDIENCE` in the terminal.
+Copy those four into `.env.local` too. `ABLO_API_KEY` is only for these commands
+and lasts some hours; run `ablo-sync dev` again for a new one.
 
 ### 5. Seed a workspace to look at
 

@@ -31,7 +31,7 @@ branch trusts the public half as an **issuer**.
 # 1. Log in as an owner or administrator of the project, and make a secret key
 #    (`sk_…`) for steps 2 and 5. It stays in this shell and is shown only once.
 npx ablo-sync login
-export ABLO_API_KEY="$(npx ablo-sync keys create)"
+export ABLO_API_KEY="$(npx ablo-sync keys create --can '*,schema:push')"
 
 # 2. Register the production database against the production root.
 npx ablo-sync connect apply --url postgres://…   # the DIRECT host, see below
