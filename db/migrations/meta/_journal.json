@@ -148,6 +148,13 @@
          "when": 1787496808217,
          "tag": "0020_yellow_red_hulk",
          "breakpoints": true
+      },
+      {
+         "idx": 21,
+         "version": "7",
+         "when": 1798418228823,
+         "tag": "0021_synced_columns_required",
+         "breakpoints": true
       }
    ]
 }

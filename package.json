@@ -11,7 +11,7 @@
       "format": "prettier --write .",
       "prepare": "husky",
       "db:generate": "node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs generate",
-      "db:migrate": "node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs migrate",
+      "db:migrate": "tsx --env-file=.env.local db/migrate.ts",
       "db:studio": "node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs studio",
       "auth:generate": "better-auth generate --config lib/auth.ts --output db/schema/auth.ts --yes",
       "db:seed": "tsx --env-file=.env.local db/seed.ts && pnpm ablo:reload",

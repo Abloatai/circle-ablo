@@ -54,6 +54,11 @@ ends a person's sessions when they join or leave a team.
 
 **Coming from SDK 0.67 or earlier**, run all five steps again, step 2 included:
 the new version needs a table in your database that the old one did not create.
+Run `pnpm db:migrate` before step 5: Ablo refuses the schema while a synced row may
+be without its tenant or team. The migration fills empty rows from their issue or
+project. If it cannot fill one, it changes nothing and names the row.
+`pnpm db:backfill` fills the tenant when no row has it yet; it needs the settings of
+step 4.
 Then remove `ABLO_API_KEY` from the app and from eve.
 
 **CI gets a key of its own**, with only the words it needs. Make it once and give
@@ -206,7 +211,7 @@ correct-looking credential is refused.
 ## 5. Order
 
 1. Neon: production database, `wal_level = logical`, restart.
-2. Drizzle: `pnpm db:migrate` against `DATABASE_URL`.
+2. Drizzle: `pnpm db:migrate` against `DATABASE_URL`, always before the push.
 3. Ablo: the five steps of section 1, in that order.
 4. Register the GitHub App and configure its four environment variables on the
    app and eve.

@@ -20,12 +20,9 @@ build-time `NEXT_PUBLIC_ABLO_API_URL` to the same reachable backend. The browser
 URL is public configuration; never place the signing key in a `NEXT_PUBLIC_` variable.
 Omitting these URLs retains SDK endpoint defaults.
 
-The application migrations currently leave some tenant/team columns nullable
-and omit indexes required by the declared Ablo schema. The acceptance harness
-adds these constraints to an empty fixture before schema activation. This is not
-an existing-data migration: backfill tenant/team values and review index creation
-before applying constraints to populated databases. Schema planner rejection
-must not be bypassed.
+The application migrations make the tenant and team columns and the indexes that
+the declared Ablo schema requires, and fill existing rows first. Schema planner
+rejection must not be bypassed.
 
 `db/seed.ts` clears application tables: never run it against an
 existing customer's database. It now supplies project-label team IDs.
