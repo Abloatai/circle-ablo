@@ -1,5 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { createAgentClient, findWorkspaceAgent } from '@/lib/agent-runtime';
@@ -98,19 +98,16 @@ export async function POST(request: Request): Promise<Response> {
          { turnPolicy: 'steer' }
       );
 
-      await sync.ready();
-      await sync.agentRun.update({
+      await serverClient(['agentRun.update'], [`team:${entry.teamId}`]).agentRun.update({
          id: run.id,
          data: {
             status: 'running',
             requestedById: viewer.id,
             currentStep: 'reading your reply',
-            // A succeeded/waiting run is active again. These nullable clears
-            // are valid writes even though the generated update type cannot
-            // express them yet.
+            // A succeeded/waiting run is active again.
             finishedAt: null,
             error: null,
-         } as unknown as Record<string, never>,
+         },
       });
 
       return Response.json({ resumed: true, runId: run.id });

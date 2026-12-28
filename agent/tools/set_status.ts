@@ -1,7 +1,7 @@
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
 import { context as abloContext } from '@abloatai/ablo/context';
-import { listAll, loadRun, idempotencyKey } from '../lib/circle';
+import { loadRun, idempotencyKey } from '../lib/circle';
 
 export default defineTool({
    description:
@@ -20,7 +20,7 @@ export default defineTool({
       // write is rejected rather than pointing at something that moved.
       const read = await abloContext({
          ablo: context.ablo,
-         data: { states: listAll((page) => context.ablo.workflowState.list(page)) },
+         data: { states: context.ablo.workflowState.listAll() },
       });
       const states = read.data.states;
       const target = states.find(

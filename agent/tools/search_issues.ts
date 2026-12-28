@@ -1,6 +1,6 @@
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
-import { listAll, listAllWhere, loadRun } from '../lib/circle';
+import { loadRun } from '../lib/circle';
 
 export default defineTool({
    description:
@@ -19,28 +19,25 @@ export default defineTool({
    async execute({ runId, query, status, limit }) {
       const context = await loadRun(runId);
 
-      const states = await listAll((page) => context.ablo.workflowState.list(page));
+      const [states, teamIssues] = await Promise.all([
+         context.ablo.workflowState.listAll(),
+         context.ablo.issue.listAll({ where: { teamId: context.teamId } }),
+      ]);
       const statusById = new Map(states.map((state) => [state.id, state.name]));
 
-      // Narrowed here rather than by the server: a `where` on a reference field
-      // silently matches nothing. See `listAllWhere`.
       const wantedStatus = status?.trim().toLowerCase();
       const wantedText = query?.trim().toLowerCase();
 
-      const issues = await listAllWhere(
-         (page) => context.ablo.issue.list(page),
-         (issue) => {
-            if (issue.teamId !== context.teamId) return false;
-            if (wantedStatus && statusById.get(issue.statusId)?.toLowerCase() !== wantedStatus) {
-               return false;
-            }
-            if (!wantedText) return true;
-            return (
-               issue.title.toLowerCase().includes(wantedText) ||
-               issue.identifier.toLowerCase().includes(wantedText)
-            );
+      const issues = teamIssues.filter((issue) => {
+         if (wantedStatus && statusById.get(issue.statusId)?.toLowerCase() !== wantedStatus) {
+            return false;
          }
-      );
+         if (!wantedText) return true;
+         return (
+            issue.title.toLowerCase().includes(wantedText) ||
+            issue.identifier.toLowerCase().includes(wantedText)
+         );
+      });
 
       const capped = Math.min(Math.max(limit ?? 20, 1), 100);
 

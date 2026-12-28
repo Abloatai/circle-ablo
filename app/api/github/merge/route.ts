@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { GitHubApiError, mergePullRequest } from '@/lib/github/app';
@@ -67,7 +67,10 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ merged: true, sha: payload.mergedSha, alreadyMerged: true });
    }
 
-   await sync.ready();
+   const ablo = serverClient(
+      ['issueActivity.update', 'issuePullRequest.update'],
+      [`team:${activity.teamId}`]
+   );
    try {
       const result = await mergePullRequest({
          organizationId: viewer.organizationId,
@@ -87,7 +90,7 @@ export async function POST(request: Request): Promise<Response> {
          mergedAt: new Date().toISOString(),
          mergedSha: result.sha,
       };
-      await sync.issueActivity.update({
+      await ablo.issueActivity.update({
          id: activity.id,
          data: { payload: mergedPayload },
       });
@@ -104,7 +107,7 @@ export async function POST(request: Request): Promise<Response> {
          );
       await Promise.all(
          linked.map((pullRequest) =>
-            sync.issuePullRequest.update({ id: pullRequest.id, data: { state: 'merged' } })
+            ablo.issuePullRequest.update({ id: pullRequest.id, data: { state: 'merged' } })
          )
       );
 
@@ -122,7 +125,7 @@ export async function POST(request: Request): Promise<Response> {
          error: message,
       };
       try {
-         await sync.issueActivity.update({
+         await ablo.issueActivity.update({
             id: activity.id,
             data: { payload: failedPayload },
          });

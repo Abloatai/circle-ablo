@@ -10,7 +10,26 @@ change in a minor release.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **Ablo SDK 0.68.0, and no Ablo key in the running app.** Circle signs its
+  people, its agent and itself in with a key pair of its own. Whoever deploys it
+  has to connect the database again, register the issuer and set five variables:
+  see `DEPLOY.md`.
+- **An open page follows a change of team by itself**, in every browser of that
+  person.
+- **`scout` works for the person who asked**, and stops when they leave the team.
+
+### Fixed
+
+- **`scout` tells the person who asked.** Its session lacked that person's group,
+  so the notification was refused, and the refusal was swallowed.
+- **Ablo accepts the schema on a database made by the migrations.** It refused
+  tables whose tenant or team could be empty, and fields without their index. Run
+  `pnpm db:migrate` before `ablo-sync push`; it fills empty rows, or names the
+  ones it cannot fill.
+- **A failed `pnpm db:migrate` says why.**
+- **`pnpm db:seed` runs again.** It imported a module that only loads in Next.js.
 
 ## [0.6.1]
 

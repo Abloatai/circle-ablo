@@ -1,15 +1,21 @@
 import 'server-only';
 import Ablo from '@abloatai/ablo';
-import Sessions from '@abloatai/ablo/sessions';
+import type { SyncGroupInput } from '@abloatai/ablo/schema';
 import { schema } from './schema';
+import { sessions } from './sessions';
+
+type Operation = `${keyof typeof schema.models}.${'read' | 'create' | 'update' | 'delete'}`;
 
 /**
- * SERVER-ONLY client — it holds the `sk_` key. Used by the session route (to
- * mint scoped tokens for people and agents) and by agent processes. Never
- * import it into a 'use client' component.
+ * What the server writes itself: runs, reviews and what GitHub reports. It
+ * reaches only the rows of the groups it is given, so a request for one
+ * workspace cannot touch another's.
  */
-export const sync = Ablo({ apiKey: process.env.ABLO_API_KEY, baseURL: process.env.ABLO_API_URL, schema });
-
-export const sessions = Sessions({ apiKey: process.env.ABLO_API_KEY, baseURL: process.env.ABLO_API_URL, schema });
-
-export type Sync = typeof sync;
+export function serverClient(can: readonly Operation[], groups: readonly SyncGroupInput[]) {
+   return Ablo({
+      schema,
+      baseURL: process.env.ABLO_API_URL,
+      transport: 'http',
+      session: () => sessions.create({ service: { id: 'circle' }, can, groups }),
+   });
+}

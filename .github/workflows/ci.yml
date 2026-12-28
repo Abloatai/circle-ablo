@@ -47,3 +47,8 @@ jobs:
               DATABASE_URL_POOLED: postgres://user:pass@localhost:5432/db
               BETTER_AUTH_SECRET: ci-not-a-real-secret
               BETTER_AUTH_URL: http://localhost:3000
+              ABLO_PROJECT: ci
+              ABLO_BRANCH: ci
+              ABLO_ISSUER: ci
+              ABLO_AUDIENCE: ci
+              ABLO_SIGNING_KEY: ci-not-a-real-key

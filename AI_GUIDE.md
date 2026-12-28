@@ -43,7 +43,8 @@ goes through Ablo.
 | `db/seed.ts`          | Turns `lib/domain/` into real rows. Destructive; development only     |
 | `hooks/`              | Live reads (`use-workspace-data`) and one action hook per model       |
 | `lib/ablo.ts`         | The browser's Ablo client — reactive, mints its own short-lived token |
-| `ablo/index.ts`       | The **server** client. Holds the secret key; never import in a client |
+| `ablo/sessions.ts`    | Signs every session: people, the agent, the server. Never in a client |
+| `ablo/index.ts`       | The **server's** own client, given the groups it may reach            |
 | `lib/session.ts`      | `getViewer()` — the only place a request's scope is decided           |
 | `lib/data/hydrate.ts` | Flat synced rows → the object graph the views render                  |
 | `app/api/`            | The few things that need a server: sessions, issue numbers, agents    |
@@ -69,7 +70,7 @@ Say you want a new kind of row.
    three models once lacked it and could never be created at all, because the
    column is NOT NULL and Ablo had nothing to put there. Choose `orgScoped` or
    `teamScoped` deliberately: it decides who the row reaches.
-4. **Push**: `npx ablo push`. If the table is new it will name the
+4. **Push**: `npx ablo-sync push`. If the table is new it will name the
    `ALTER PUBLICATION` to run; it also needs `REPLICA IDENTITY FULL` and the
    grants in `db/grant-ablo-roles.ts`.
 5. **Capability** in `app/api/ablo-session/route.ts`. A capability's operations
@@ -144,24 +145,19 @@ These apply to every new surface. Each is easy to guess wrong.
 - **Clearing a field is `null`.** `undefined` means "leave this alone" and is
   dropped from the payload, so an unassign written as `undefined` keeps the old
   assignee.
-- **A server `list()` returns one page of 20.** It is an array, with `hasMore`
-  and `nextCursor` as non-enumerable properties. Use `listAll` in
-  `agent/lib/circle.ts` to walk the pages. `local.list()` on the reactive client
-  is not paged.
-- **Narrow server-side reads by reference field in JavaScript.** Server `where`
-  is for scalar columns — `id`, `title`, `identifier`, `rank`, `body`,
-  `description`, `priority`. For `teamId`, `statusId`, `assigneeId`, `issueId`,
-  `projectId`, `authorId` or `workspaceId`, use `listAllWhere` in
-  `agent/lib/circle.ts`, which pages through and filters in JavaScript.
-  `local.list({ where })` on the reactive client filters the local pool and
-  takes reference fields directly — the project update timeline reads that way.
-- **`delete()` takes `{ id }`**, not `{ where: { id } }`.
+- **A server `list()` returns one page of 20.** Use `listAll()`, with `where` to
+  narrow it. `local.list()` on the reactive client is not paged.
+- **A session reaches only the groups it is given**, the server's own too: a row
+  of a team takes `team:<id>`, a notification `user:<id>`, the rest
+  `org:<organization>`.
+- **When someone's teams or workspace change, end their sessions**
+  (`sessions.end`). An open page then asks for a new one by itself.
 - **Take the organization id from the session, never off a row.**
   `.from()`-mapped fields such as `workspaceId` are populated in Postgres but
   only present on rows that were written through Ablo, not on snapshot-loaded
   ones.
-- **After any schema change**: `ablo push`, then `pnpm ablo:reload`, then test a
-  write. `ablo doctor` checks infrastructure, not policy. `pnpm db:backfill`
+- **After any schema change**: `ablo-sync push`, then `pnpm ablo:reload`, then test a
+  write. `ablo-sync doctor` checks infrastructure, not policy. `pnpm db:backfill`
   stamps `ablo_tenant_id` on rows seeded straight into Postgres.
 
 ---
@@ -190,7 +186,6 @@ Tools live in `agent/tools/`, one file per tool, and each starts by calling
 already-authenticated request, and the tool derives its scope from it. The model
 only ever sees a run id, so nothing it says can widen what it can touch.
 
-`agent/lib/circle.ts` holds the shared pieces — `loadRun`, `listAll` (a server
-read is one page of 20), and `listAllWhere` (narrowing a server read by a
-reference field, which is done in JavaScript — see **Ablo conventions**
-above).
+The session is the agent's, acting for the person who handed the work over, and
+lasts only while that person is on the run's team. `agent/lib/circle.ts` holds
+`loadRun` and the other shared pieces.

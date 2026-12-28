@@ -6,8 +6,8 @@ import { defineSchema, field, identityRole, model, relation, z } from '@abloatai
 
 /**
  * Ablo's tenant column is separate from Circle's organization_id. Subjects below
- * constrain individual actors within that tenant; the secret issuer key remains
- * privileged and must never reach the browser. Negative-access tests must pass
+ * constrain individual actors within that tenant; the signing key can make a
+ * session for anybody and must never reach the browser. Negative-access tests must pass
  * before treating this adapted fixture as a verified authorization boundary.
  */
 const tenancy = { by: 'column', column: 'ablo_tenant_id' } as const;

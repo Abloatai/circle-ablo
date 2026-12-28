@@ -1,43 +1,19 @@
-import { headers } from 'next/headers';
-import {
-   credentialEndpointErrorSchema,
-   credentialEndpointSuccessSchema,
-} from '@abloatai/ablo/auth';
-import { identityAnchor, syncGroup } from '@abloatai/ablo/schema';
-import { sessions } from '@/ablo';
+import { sessions } from '@/ablo/sessions';
 import { getViewer } from '@/lib/session';
 
-const noStore = { 'Cache-Control': 'no-store' };
-
 /**
- * Mints the browser's Ablo credential.
+ * Gives the browser its Ablo session.
  *
  * This is the seam between the two halves of the stack: Better Auth says who
  * the request is, and this route translates that into the sync groups they may
  * subscribe to. A participant never asks for its own scope — it gets the org
  * and the teams its membership implies, and nothing else.
+ *
+ * It is asked again after `sessions.end`, so both answers are read each time.
  */
-export async function POST(request: Request): Promise<Response> {
-   if (!(await isSameOrigin(request))) {
-      return Response.json(
-         credentialEndpointErrorSchema.parse({
-            error: { code: 'origin_mismatch', message: 'Cross-origin mint rejected' },
-         }),
-         { status: 403, headers: noStore }
-      );
-   }
-
-   const viewer = await getViewer();
-   if (!viewer) {
-      return Response.json(
-         credentialEndpointErrorSchema.parse({
-            error: { code: 'session_expired', message: 'Sign in again' },
-         }),
-         { status: 401, headers: noStore }
-      );
-   }
-
-   const { token, expiresAt } = await sessions.create({
+const handler = sessions.handler({
+   authenticate: () => getViewer(),
+   grant: ({ principal: viewer }) => ({
       user: { id: viewer.id },
       can: {
          issue: ['read', 'create', 'update', 'delete'],
@@ -66,27 +42,20 @@ export async function POST(request: Request): Promise<Response> {
          reviewAnalysis: ['read'],
          reviewFinding: ['read'],
       },
-      // `org` and `user` are kinds the engine reserves, so they get the typed
-      // constructor — a misspelling is a compile error rather than a session
-      // subscribed to nothing. `team` is this schema's own role, so it uses the
-      // general form. A member always gets at least the first two: an empty
-      // group list closes the session rather than widening it.
       groups: [
-         identityAnchor('org', viewer.organizationId),
-         identityAnchor('user', viewer.id),
-         ...viewer.teamIds.map((teamId) => syncGroup('team', teamId)),
+         `org:${viewer.organizationId}`,
+         `user:${viewer.id}`,
+         ...viewer.teamIds.map((teamId) => `team:${teamId}` as const),
       ],
-   });
+   }),
+});
 
-   return Response.json(
-      credentialEndpointSuccessSchema.parse({ token, expiresAt, credentialKind: 'ephemeral' }),
-      { headers: noStore }
+/**
+ * `next start` gives a request its own address (`http://localhost:3000`), and the
+ * handler refuses a browser that is not on the address of the request. So it is
+ * told the one people use.
+ */
+export const POST = (request: Request) =>
+   handler(
+      new Request(new URL('/api/ablo-session', process.env.BETTER_AUTH_URL ?? request.url), request)
    );
-}
-
-async function isSameOrigin(request: Request): Promise<boolean> {
-   const origin = request.headers.get('origin');
-   if (!origin) return request.headers.get('sec-fetch-site') !== 'cross-site';
-   const host = (await headers()).get('host');
-   return host !== null && new URL(origin).host === host;
-}

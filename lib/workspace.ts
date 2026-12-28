@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { sync } from '@/ablo';
+import { serverClient } from '@/ablo';
 import { db } from '@/db';
 import * as t from '@/db/schema';
 import { auth } from '@/lib/auth';
@@ -43,60 +43,34 @@ export async function createWorkspace(input: {
       headers: requestHeaders,
    });
 
-   /**
-    * The workflow and labels a new workspace cannot function without.
-    *
-    * These are written straight to Postgres — but **with Ablo's tenancy column
-    * stamped**, which is the part that was missing and the reason a new
-    * workspace was unusable. A row without it can never be routed to any
-    * client: it lands, it is queryable in SQL, and the sync layer cannot see
-    * it. So a new member got statuses that did not exist as far as the app was
-    * concerned, and could not create an issue at all — an issue needs a
-    * `statusId` and the picker was empty. Nothing errored, because the rows
-    * were right there in the database.
-    *
-    * Writing them through Ablo instead would also be correct and is what the
-    * rest of the app does, but it is 24 sequential round trips — measured at
-    * roughly 1.6s each, so about 40 seconds of someone staring at a spinner on
-    * their first ever screen. A stamped bulk insert is one query, and the rows
-    * reach connected clients over replication about a second later; verified,
-    * no resnapshot involved. The resnapshot `db/seed.ts` chains is for rows
-    * that predate the connection, which these do not.
-    *
-    * The value comes from the credential rather than an env var, because a
-    * forgotten variable here is invisible in exactly the way this bug was.
-    */
-   await sync.ready();
-   const abloTenantId = sync.identity?.organizationId;
-   if (!abloTenantId) throw new Error('Could not resolve the Ablo tenant id from ABLO_API_KEY');
-
-   const base = {
-      organizationId: organization.id,
-      abloTenantId,
-      createdBy: input.userId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-   };
-
-   await db.insert(t.workflowState).values(
-      defaultStatuses.map((status, index) => ({
-         ...base,
-         id: `${organization.id}_${status.id}`,
-         name: status.name,
-         color: status.color,
-         category: status.category,
-         position: index,
-      }))
-   );
-
-   await db.insert(t.label).values(
-      defaultLabels.map((label) => ({
-         ...base,
-         id: `${organization.id}_${label.id}`,
-         name: label.name,
-         color: label.color,
-      }))
-   );
+   // The workflow and labels a new workspace cannot function without: an issue
+   // needs a `statusId`. One commit, so it gets all of them or none.
+   await serverClient(
+      ['workflowState.create', 'label.create'],
+      [`org:${organization.id}`]
+   ).commits.create({
+      wait: 'confirmed',
+      operations: [
+         ...defaultStatuses.map((status, index) => ({
+            action: 'create' as const,
+            model: 'workflowState',
+            id: `${organization.id}_${status.id}`,
+            data: {
+               workspaceId: organization.id,
+               name: status.name,
+               color: status.color,
+               category: status.category,
+               position: index,
+            },
+         })),
+         ...defaultLabels.map((label) => ({
+            action: 'create' as const,
+            model: 'label',
+            id: `${organization.id}_${label.id}`,
+            data: { workspaceId: organization.id, name: label.name, color: label.color },
+         })),
+      ],
+   });
 
    await provisionAgent({
       organizationId: organization.id,

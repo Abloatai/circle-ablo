@@ -4,13 +4,9 @@
  * Ablo both filters reads on this column and requires it to accept a write, so
  * a row without it is invisible to the sync layer. New rows get it from Ablo
  * itself; these are the seeded ones.
- *
- * The value is read from the credential rather than configured, because a
- * forgotten env var here is invisible — the rows land fine and simply never
- * appear in the app.
  */
 import { sql } from 'drizzle-orm';
-import { sync } from '../ablo';
+import { abloTenantId } from './ablo-tenant';
 import { db, getPool } from './index';
 import { schema as abloSchema } from '../ablo/schema';
 
@@ -20,9 +16,7 @@ const tables = Object.values(abloSchema.models ?? {})
    .sort();
 
 async function main() {
-   await sync.ready();
-   const tenant = sync.identity?.organizationId;
-   if (!tenant) throw new Error('Could not resolve the Ablo tenant id from ABLO_API_KEY');
+   const tenant = await abloTenantId();
    console.log('ablo tenant:', tenant);
 
    for (const table of tables) {

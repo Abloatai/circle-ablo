@@ -51,7 +51,7 @@ import { organization, team } from './auth';
 const base = {
    id: text('id').primaryKey(),
    organizationId: text('organization_id').notNull(),
-   abloTenantId: text('ablo_tenant_id'),
+   abloTenantId: text('ablo_tenant_id').notNull(),
    createdBy: text('created_by'),
    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -177,11 +177,14 @@ export const projectLabel = pgTable(
    'project_label',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       projectId: text('project_id').notNull(),
       labelId: text('label_id').notNull(),
    },
-   (t) => [uniqueIndex('project_label_idx').on(t.projectId, t.labelId)]
+   (t) => [
+      uniqueIndex('project_label_idx').on(t.projectId, t.labelId),
+      index('project_label_team_idx').on(t.teamId),
+   ]
 );
 
 /** `ProjectMilestone` in lib/domain/project-details.ts. */
@@ -189,14 +192,17 @@ export const projectMilestone = pgTable(
    'project_milestone',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       projectId: text('project_id').notNull(),
       name: text('name').notNull(),
       targetDate: date('target_date'),
       done: boolean('done').notNull().default(false),
       position: real('position').notNull().default(0),
    },
-   (t) => [index('project_milestone_project_idx').on(t.projectId)]
+   (t) => [
+      index('project_milestone_project_idx').on(t.projectId),
+      index('project_milestone_team_idx').on(t.teamId),
+   ]
 );
 
 /** The health write-ups on a project's overview. */
@@ -204,25 +210,31 @@ export const projectUpdate = pgTable(
    'project_update',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       projectId: text('project_id').notNull(),
       authorId: text('author_id').notNull(),
       health: text('health').$type<HealthId>().notNull(),
       body: text('body').notNull(),
    },
-   (t) => [index('project_update_project_idx').on(t.projectId)]
+   (t) => [
+      index('project_update_project_idx').on(t.projectId),
+      index('project_update_team_idx').on(t.teamId),
+   ]
 );
 
 export const projectResource = pgTable(
    'project_resource',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       projectId: text('project_id').notNull(),
       title: text('title').notNull(),
       url: text('url').notNull(),
    },
-   (t) => [index('project_resource_project_idx').on(t.projectId)]
+   (t) => [
+      index('project_resource_project_idx').on(t.projectId),
+      index('project_resource_team_idx').on(t.teamId),
+   ]
 );
 
 /* -------------------------------------------------------------------------- */
@@ -298,6 +310,8 @@ export const issue = pgTable(
       index('issue_assignee_idx').on(t.assigneeId),
       index('issue_cycle_idx').on(t.cycleId),
       index('issue_project_idx').on(t.projectId),
+      index('issue_identifier_only_idx').on(t.identifier),
+      index('issue_status_idx').on(t.statusId),
    ]
 );
 
@@ -311,7 +325,7 @@ export const issueLink = pgTable(
    'issue_link',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       issueId: text('issue_id').notNull(),
       relatedIssueId: text('related_issue_id').notNull(),
       type: text('type').$type<'blocks' | 'related' | 'duplicates'>().notNull(),
@@ -319,6 +333,7 @@ export const issueLink = pgTable(
    (t) => [
       uniqueIndex('issue_link_idx').on(t.issueId, t.relatedIssueId, t.type),
       index('issue_link_related_idx').on(t.relatedIssueId),
+      index('issue_link_team_idx').on(t.teamId),
    ]
 );
 
@@ -326,7 +341,7 @@ export const comment = pgTable(
    'comment',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       issueId: text('issue_id').notNull(),
       authorId: text('author_id').notNull(),
       body: text('body').notNull(),
@@ -334,7 +349,7 @@ export const comment = pgTable(
       parentCommentId: text('parent_comment_id'),
       reactions: jsonb('reactions').$type<Record<string, string[]>>().notNull().default({}),
    },
-   (t) => [index('comment_issue_idx').on(t.issueId)]
+   (t) => [index('comment_issue_idx').on(t.issueId), index('comment_team_idx').on(t.teamId)]
 );
 
 /** The activity feed on an issue: status changes, assignments, links. */
@@ -342,13 +357,16 @@ export const issueActivity = pgTable(
    'issue_activity',
    {
       ...base,
-      teamId: text('team_id'),
+      teamId: text('team_id').notNull(),
       issueId: text('issue_id').notNull(),
       actorId: text('actor_id').notNull(),
       type: text('type').notNull(),
       payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
    },
-   (t) => [index('issue_activity_issue_idx').on(t.issueId)]
+   (t) => [
+      index('issue_activity_issue_idx').on(t.issueId),
+      index('issue_activity_team_idx').on(t.teamId),
+   ]
 );
 
 /* -------------------------------------------------------------------------- */
@@ -400,7 +418,10 @@ export const issuePullRequest = pgTable(
          .notNull()
          .default('open'),
    },
-   (t) => [index('issue_pull_request_issue_idx').on(t.issueId)]
+   (t) => [
+      index('issue_pull_request_issue_idx').on(t.issueId),
+      index('issue_pull_request_team_idx').on(t.teamId),
+   ]
 );
 
 /* -------------------------------------------------------------------------- */
@@ -439,6 +460,7 @@ export const reviewMission = pgTable(
       index('review_mission_issue_idx').on(t.issueId),
       index('review_mission_pull_idx').on(t.pullRequestUrl, t.headSha),
       index('review_mission_run_idx').on(t.agentRunId),
+      index('review_mission_head_idx').on(t.headSha),
    ]
 );
 
@@ -462,6 +484,7 @@ export const reviewAnalysis = pgTable(
    (t) => [
       uniqueIndex('review_analysis_stage_uidx').on(t.missionId, t.model, t.phase),
       index('review_analysis_mission_idx').on(t.missionId),
+      index('review_analysis_team_idx').on(t.teamId),
    ]
 );
 
@@ -493,6 +516,7 @@ export const reviewFinding = pgTable(
    (t) => [
       uniqueIndex('review_finding_fingerprint_uidx').on(t.missionId, t.fingerprint),
       index('review_finding_mission_idx').on(t.missionId),
+      index('review_finding_team_idx').on(t.teamId),
    ]
 );
 
@@ -631,6 +655,7 @@ export const favorite = pgTable(
       // at most one row to delete.
       uniqueIndex('favorite_user_entity_idx').on(t.userId, t.entityType, t.entityId),
       index('favorite_user_idx').on(t.userId),
+      index('favorite_entity_idx').on(t.entityId),
    ]
 );
 
@@ -655,6 +680,7 @@ export const subscription = pgTable(
    (t) => [
       uniqueIndex('subscription_user_entity_idx').on(t.userId, t.entityType, t.entityId),
       index('subscription_entity_idx').on(t.entityType, t.entityId),
+      index('subscription_entity_id_idx').on(t.entityId),
    ]
 );
 
